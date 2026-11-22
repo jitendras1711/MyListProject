@@ -133,10 +133,19 @@ export default function LoginScreen() {
       <View style={styles.content}>
         {/* Logo Section */}
         <View style={styles.logoContainer}>
-          <View style={[styles.logoCircle, { backgroundColor: isDark ? theme.card : '#fff' }]}> 
+          <View
+            style={[
+              styles.logoCircle,
+              {
+                backgroundColor: '#FFFFFF',
+                borderColor: isDark ? theme.border : 'transparent',
+                borderWidth: isDark ? 1 : 0,
+              },
+            ]}
+          >
             <Image
-              source={require('../assets/images/icon-login-web.png')}
-              style={{ width: 48, height: 48, resizeMode: 'contain' }}
+              source={require('../assets/images/icon-login-new.png')}
+              style={{ width: 56, height: 56, resizeMode: 'contain' }}
             />
           </View>
           <Text style={[styles.title, { color: theme.text }]}>Atomize</Text>

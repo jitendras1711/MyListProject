@@ -46,6 +46,7 @@
           "iosUrlScheme": "com.googleusercontent.apps.192788138454-6cvomopeu4lg6ppvbm288bqcrejgcibe"
         }
       ],
+      "./plugins/with-optional-portrait-feature",
       "expo-secure-store"
     ],
     "experiments": {

@@ -7,9 +7,9 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/constants/theme';
 import ConfirmationModal from '@/components/ui/confirmation-modal';
 import { useThemeContext } from '@/hooks/theme-context';
@@ -21,10 +21,15 @@ interface TodoItem {
   title: string;
   isCompleted: boolean;
   createdByName?: string;
+  isOwnedByCurrentUser?: boolean;
+  isSharedWithMe?: boolean;
 }
 
 export default function CompletedItemsScreen() {
   const [items, setItems] = useState<TodoItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+  const [deletingItemIds, setDeletingItemIds] = useState<number[]>([]);
   const [confirmation, setConfirmation] = useState<{
     title: string;
     message: string;
@@ -40,20 +45,25 @@ export default function CompletedItemsScreen() {
     fetchItems();
   }, []);
 
-  const fetchItems = async () => {
+  const fetchItems = async (showLoading = true) => {
+    if (showLoading) setLoading(true);
+    setFetchError('');
     try {
       const res = await apiRequest('/items');
       const data = await res.json();
       setItems(data.filter((item: TodoItem) => item.isCompleted));
     } catch (err) {
       console.error(err);
+      setFetchError("We couldn't load your completed tasks. Check your connection and try again.");
+    } finally {
+      if (showLoading) setLoading(false);
     }
   };
 
   const toggleItem = async (item: TodoItem) => {
     try {
       await apiRequest(`/items/${item.id}/toggle`, { method: 'PUT' });
-      await fetchItems();
+      await fetchItems(false);
       router.replace('/');
     } catch (err) {
       console.error('Error toggling item:', err);
@@ -92,6 +102,8 @@ export default function CompletedItemsScreen() {
   };
 
   const deleteItem = async (id: number) => {
+    if (deletingItemIds.includes(id)) return;
+
     const { completed, incomplete } = await getImmediateChildCounts(id);
     const message = completed || incomplete
       ? `This task has ${completed} completed and ${incomplete} incomplete immediate subtasks. Deleting it will also remove those subtasks.`
@@ -100,11 +112,14 @@ export default function CompletedItemsScreen() {
     const confirmed = await requestConfirmation('Delete task', message);
     if (!confirmed) return;
 
+    setDeletingItemIds(ids => [...ids, id]);
     try {
       await apiRequest(`/items/${id}`, { method: 'DELETE' });
-      fetchItems();
+      setItems(currentItems => currentItems.filter(item => item.id !== id));
     } catch (err) {
       console.error('Error deleting item:', err);
+    } finally {
+      setDeletingItemIds(ids => ids.filter(itemId => itemId !== id));
     }
   };
 
@@ -121,12 +136,27 @@ export default function CompletedItemsScreen() {
       />
 
       <View style={styles.innerContainer}>
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.id.toString()}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.listContainer}
-          renderItem={({ item }) => (
+        {loading ? (
+          <EmptyState
+            iconName="hourglass-outline"
+            title="Loading completed items"
+            subtitle="Please wait while your completed tasks are loaded."
+          />
+        ) : fetchError ? (
+          <View style={[styles.errorContainer, { backgroundColor: theme.card }]}> 
+            <Text style={[styles.errorTitle, { color: theme.text }]}>Unable to load completed items</Text>
+            <Text style={[styles.errorMessage, { color: theme.icon }]}>{fetchError}</Text>
+            <TouchableOpacity style={[styles.retryButton, { backgroundColor: theme.tint }]} onPress={() => fetchItems()}>
+              <Text style={styles.retryText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <FlatList
+            data={items}
+            keyExtractor={(item) => item.id.toString()}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.listContainer}
+            renderItem={({ item }) => (
             <View style={[styles.card, { backgroundColor: theme.card }]}> 
               <Pressable
                 onPress={() => router.push({ pathname: '/task/[id]', params: { id: item.id, parentTitle: item.title } })}
@@ -152,26 +182,34 @@ export default function CompletedItemsScreen() {
                 >
                   <Ionicons name="refresh-outline" size={20} color="#4361EE" />
                 </Pressable>
-                <Pressable
-                  onPress={() => deleteItem(item.id)}
-                  style={styles.iconBtn}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Delete completed task"
-                >
-                  <Ionicons name="trash-outline" size={20} color="#FF4D4D" />
-                </Pressable>
+                {item.isOwnedByCurrentUser !== false ? (
+                  <Pressable
+                    onPress={() => deleteItem(item.id)}
+                    style={styles.iconBtn}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    disabled={deletingItemIds.includes(item.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete completed task"
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={20}
+                      color={deletingItemIds.includes(item.id) ? '#FFB3B3' : '#FF4D4D'}
+                    />
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           )}
-          ListEmptyComponent={
-            <EmptyState
-              iconName="checkmark-done-circle-outline"
-              title="No completed items yet"
-              subtitle="Completed tasks will appear here"
-            />
-          }
-        />
+            ListEmptyComponent={
+              <EmptyState
+                iconName="checkmark-done-circle-outline"
+                title="No completed items yet"
+                subtitle="Completed tasks will appear here"
+              />
+            }
+          />
+        )}
       </View>
       <ConfirmationModal
         visible={!!confirmation}
@@ -194,6 +232,26 @@ const styles = StyleSheet.create({
   },
   listContainer: {
     paddingBottom: 120,
+  },
+  errorContainer: {
+    padding: 24,
+    borderRadius: 20,
+    marginVertical: 20,
+    borderWidth: 1,
+    borderColor: '#E9ECEF',
+    alignItems: 'center',
+  },
+  errorTitle: { fontSize: 20, fontWeight: '700', marginBottom: 10 },
+  errorMessage: { fontSize: 15, lineHeight: 22, marginBottom: 18, textAlign: 'center' },
+  retryButton: {
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+  },
+  retryText: {
+    color: '#FFF',
+    fontSize: 15,
+    fontWeight: '700',
   },
   emptyContainer: {
     alignItems: 'center',

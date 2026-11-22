@@ -3,9 +3,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as AuthSession from 'expo-auth-session';
 import { useNavigation, useRouter } from 'expo-router';
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   FlatList,
+  InteractionManager,
   Modal,
   Platform,
   Pressable,
@@ -35,6 +36,8 @@ interface Friend {
 }
 
 export default function HomeScreen() {
+  const addTaskInputRef = useRef<TextInput>(null);
+  const editTaskInputRef = useRef<TextInput>(null);
   const [items, setItems] = useState<TodoItem[]>([]);
   const [addModalVisible, setAddModalVisible] = useState(false);
   const [addModalTitle, setAddModalTitle] = useState('');
@@ -715,7 +718,20 @@ export default function HomeScreen() {
       />
 
       {/* Add Task Modal */}
-      <Modal transparent visible={addModalVisible} animationType="fade">
+      <Modal
+        transparent
+        visible={addModalVisible}
+        animationType="fade"
+        onRequestClose={() => {
+          setAddModalVisible(false);
+          setAddModalTitle('');
+        }}
+        onShow={() => {
+          InteractionManager.runAfterInteractions(() => {
+            setTimeout(() => addTaskInputRef.current?.focus(), 150);
+          });
+        }}
+      >
         <Pressable style={styles.overlay} onPress={() => {
           setAddModalVisible(false);
           setAddModalTitle('');
@@ -723,6 +739,7 @@ export default function HomeScreen() {
           <Pressable style={[styles.modalContainer, { backgroundColor: theme.card }]} onPress={() => {}}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>Add New Task</Text>
             <TextInput
+              ref={addTaskInputRef}
               style={[styles.modalInput, { backgroundColor: theme.background, color: theme.text }]}
               placeholder="Enter task title..."
               placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
@@ -756,7 +773,21 @@ export default function HomeScreen() {
       </Modal>
 
       {/* Edit Task Modal */}
-      <Modal transparent visible={editModalVisible} animationType="fade">
+      <Modal
+        transparent
+        visible={editModalVisible}
+        animationType="fade"
+        onRequestClose={() => {
+          setEditModalVisible(false);
+          setEditingTask(null);
+          setEditTitle('');
+        }}
+        onShow={() => {
+          InteractionManager.runAfterInteractions(() => {
+            setTimeout(() => editTaskInputRef.current?.focus(), 150);
+          });
+        }}
+      >
         <Pressable style={styles.overlay} onPress={() => {
           setEditModalVisible(false);
           setEditingTask(null);
@@ -765,6 +796,7 @@ export default function HomeScreen() {
           <Pressable style={[styles.modalContainer, { backgroundColor: theme.card }]} onPress={() => {}}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>Edit Task</Text>
             <TextInput
+              ref={editTaskInputRef}
               style={[styles.modalInput, { backgroundColor: theme.background, color: theme.text }]}
               placeholder="Enter task title..."
               placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
@@ -929,8 +961,8 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     minHeight: 72, // Fixed minimum height
   },
-  cardMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  titleArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  cardMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 40 },
+  titleArea: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 2 },
   itemText: { fontSize: 17, color: '#1A1A1B', fontWeight: '500' },
   shareInfoContainer: {
     flexDirection: 'row',

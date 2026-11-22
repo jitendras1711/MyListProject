@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     FlatList,
+    InteractionManager,
     Modal,
     Platform,
     Pressable,
@@ -19,6 +20,7 @@ import Toast from '@/components/ui/toast';
 import { apiRequest } from '../../utils/api';
 import { useThemeContext } from '@/hooks/theme-context';
 import { Colors } from '@/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface TodoItem {
     id: number;
@@ -30,12 +32,15 @@ interface TodoItem {
 }
 
 export default function SubTaskScreen() {
+    const addSubtaskInputRef = useRef<TextInput>(null);
+    const editSubtaskInputRef = useRef<TextInput>(null);
     const { id, parentTitle, grandparentTitle } = useLocalSearchParams();
     const taskId = Number(id);
     const router = useRouter();
     const { theme: contextTheme } = useThemeContext();
     const theme = Colors[contextTheme];
     const isDark = contextTheme === 'dark';
+    const insets = useSafeAreaInsets();
 
     const [items, setItems] = useState<TodoItem[]>([]);
     const [addModalVisible, setAddModalVisible] = useState(false);
@@ -291,7 +296,7 @@ export default function SubTaskScreen() {
                         data={items}
                         keyExtractor={(item) => item.id.toString()}
                         showsVerticalScrollIndicator={false}
-                        contentContainerStyle={styles.listContainer}
+                        contentContainerStyle={[styles.listContainer, { paddingBottom: 140 + insets.bottom }]}
                         renderItem={({ item }) => (
                             <View style={[styles.card, { backgroundColor: theme.card }]}> 
                                 <TouchableOpacity
@@ -305,12 +310,16 @@ export default function SubTaskScreen() {
                                     })}
                                     style={styles.cardMain}
                                 >
-                                    <Text style={[styles.itemText, { color: theme.text }, item.isCompleted && styles.completed]}>
-                                        {item.title}
-                                    </Text>
-                                    <Text style={[styles.createdByText, { color: theme.text }]}>
-                                        {item.createdByName ? `by ${item.createdByName}` : ''}
-                                    </Text>
+                                    <View style={styles.titleArea}>
+                                        <Text style={[styles.itemText, { color: theme.text }, item.isCompleted && styles.completed]}>
+                                            {item.title}
+                                        </Text>
+                                        {item.createdByName ? (
+                                            <Text style={[styles.createdByText, { color: theme.icon }]}>
+                                                {item.createdByName}
+                                            </Text>
+                                        ) : null}
+                                    </View>
                                 </TouchableOpacity>
 
                                 <View style={styles.actionArea}>
@@ -339,7 +348,7 @@ export default function SubTaskScreen() {
             </View>
 
 <TouchableOpacity
-                style={[styles.fab, { backgroundColor: theme.tint }]}
+                style={[styles.fab, { backgroundColor: theme.tint, bottom: Math.max(insets.bottom + 16, 22) }]}
                 onPress={() => {
                     setAddModalTitle('');
                     setAddModalVisible(true);
@@ -357,7 +366,20 @@ export default function SubTaskScreen() {
                 onCancel={confirmation?.onCancel ?? (() => {})}
             />
 
-            <Modal transparent visible={addModalVisible} animationType="fade">
+            <Modal
+                transparent
+                visible={addModalVisible}
+                animationType="fade"
+                onRequestClose={() => {
+                    setAddModalVisible(false);
+                    setAddModalTitle('');
+                }}
+                onShow={() => {
+                    InteractionManager.runAfterInteractions(() => {
+                        setTimeout(() => addSubtaskInputRef.current?.focus(), 150);
+                    });
+                }}
+            >
                 <Pressable style={styles.overlay} onPress={() => {
                     setAddModalVisible(false);
                     setAddModalTitle('');
@@ -365,6 +387,7 @@ export default function SubTaskScreen() {
                     <Pressable style={[styles.modalContainer, { backgroundColor: theme.card }]} onPress={() => {}}>
                         <Text style={[styles.modalTitle, { color: theme.text }]}>Add New Subtask</Text>
                         <TextInput
+                            ref={addSubtaskInputRef}
                             style={[styles.modalInput, { backgroundColor: theme.background, color: theme.text }]}
                             placeholder="Enter subtask title..."
                             placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
@@ -435,7 +458,21 @@ export default function SubTaskScreen() {
                 </Pressable>
             </Modal>
 
-            <Modal transparent visible={editModalVisible} animationType="fade">
+            <Modal
+                transparent
+                visible={editModalVisible}
+                animationType="fade"
+                onRequestClose={() => {
+                    setEditModalVisible(false);
+                    setEditingTask(null);
+                    setEditTitle('');
+                }}
+                onShow={() => {
+                    InteractionManager.runAfterInteractions(() => {
+                        setTimeout(() => editSubtaskInputRef.current?.focus(), 150);
+                    });
+                }}
+            >
                 <Pressable style={styles.overlay} onPress={() => {
                     setEditModalVisible(false);
                     setEditingTask(null);
@@ -444,6 +481,7 @@ export default function SubTaskScreen() {
                     <Pressable style={[styles.modalContainer, { backgroundColor: theme.card }]} onPress={() => {}}>
                         <Text style={[styles.modalTitle, { color: theme.text }]}>Edit Subtask</Text>
                         <TextInput
+                            ref={editSubtaskInputRef}
                             style={[styles.modalInput, { backgroundColor: theme.background, color: theme.text }]}
                             placeholder="Enter subtask title..."
                             placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
@@ -567,7 +605,13 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12
+        gap: 12,
+        paddingRight: 40,
+    },
+    titleArea: {
+        flex: 1,
+        minWidth: 0,
+        alignItems: 'flex-start',
     },
     itemText: { fontSize: 16, color: '#1A1A1B', fontWeight: '500' },
     createdByText: { fontSize: 12, color: '#6C757D', fontWeight: '400', marginTop: 2 },

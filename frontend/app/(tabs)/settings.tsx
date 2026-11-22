@@ -201,7 +201,7 @@ export default function SettingsScreen() {
 
           <TouchableOpacity
             style={[styles.linkItem, { backgroundColor: cardBackground, borderColor: surfaceBorder, borderWidth: 1 }]}
-            onPress={() => openUrl('https://atomize.app/privacy')}
+            onPress={() => openUrl('https://www.atomize.online/privacy-policy')}
           >
             <Text style={[styles.linkLabel, { color: themeColors.text }]}>Privacy Policy</Text>
             <IconSymbol size={18} name="chevron.right" color={themeColors.icon} />
