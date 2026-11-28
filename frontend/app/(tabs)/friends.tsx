@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
-import { View, Text, TextInput, FlatList, TouchableOpacity, Alert, Image, StyleSheet } from 'react-native';
+import { ActivityIndicator, View, Text, TextInput, FlatList, TouchableOpacity, Alert, Image, RefreshControl, StyleSheet } from 'react-native';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import ConfirmationModal from '@/components/ui/confirmation-modal';
@@ -25,7 +25,7 @@ export default function FriendsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [friends, setFriends] = useState<User[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loadingFriends, setLoadingFriends] = useState(true);
   const [removeConfirm, setRemoveConfirm] = useState<{ visible: boolean; friendEmail: string | null }>({ visible: false, friendEmail: null });
   const navigation = useNavigation();
   const { theme: contextTheme } = useThemeContext();
@@ -50,11 +50,14 @@ export default function FriendsScreen() {
   }, []);
 
   const loadFriends = async () => {
+    setLoadingFriends(true);
     try {
       const response = await api.get('/friends');
       setFriends(Array.isArray(response) ? response : []);
     } catch (error) {
       console.error('Failed to load friends:', error);
+    } finally {
+      setLoadingFriends(false);
     }
   };
 
@@ -63,15 +66,12 @@ export default function FriendsScreen() {
       setSearchResults([]);
       return;
     }
-    setLoading(true);
     try {
       const response = await api.get(`/users/search?q=${encodeURIComponent(query)}`);
       setSearchResults(Array.isArray(response) ? response : []);
     } catch (error) {
       console.error('Failed to search users:', error);
       setSearchResults([]);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -168,13 +168,28 @@ const renderSearchResult = ({ item }: { item: User }) => {
       )}
 
       <ThemedText type="subtitle" style={{ marginTop: 20 }}>Your Friends</ThemedText>
-      <FlatList
-        data={friends}
-        keyExtractor={(item) => item.id}
-        renderItem={renderFriend}
-        ListEmptyComponent={<ThemedText>No friends yet. Search and add some!</ThemedText>}
-        scrollEnabled={true}
-      />
+      {loadingFriends ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={theme.tint} />
+        </View>
+      ) : (
+        <FlatList
+          data={friends}
+          keyExtractor={(item) => item.id}
+          renderItem={renderFriend}
+          ListEmptyComponent={<ThemedText>No friends yet. Search and add some!</ThemedText>}
+          contentContainerStyle={{ flexGrow: 1 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={false}
+              onRefresh={loadFriends}
+              tintColor={theme.tint}
+              colors={[theme.tint]}
+            />
+          }
+          scrollEnabled={true}
+        />
+      )}
 
       <ConfirmationModal
         visible={removeConfirm.visible}
@@ -209,6 +224,11 @@ const styles = StyleSheet.create({
     padding: 10,
     marginVertical: 10,
     borderRadius: 5,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   listItem: {
     flexDirection: 'row',

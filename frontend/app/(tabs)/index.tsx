@@ -10,6 +10,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   StyleSheet, Text, TextInput, TouchableOpacity, View, Image, ActivityIndicator
 } from 'react-native';
 import { Colors } from '@/constants/theme';
@@ -429,11 +430,9 @@ export default function HomeScreen() {
         </View> */}
 
         {loading ? (
-          <EmptyState
-            iconName="hourglass-outline"
-            title="Loading your tasks"
-            subtitle="Please wait while your tasks are loaded."
-          />
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={theme.tint} />
+          </View>
         ) : fetchError ? (
           <View style={[styles.errorContainer, { backgroundColor: theme.card }]}> 
             <Text style={[styles.errorTitle, { color: theme.text }]}>Unable to load tasks</Text>
@@ -448,6 +447,14 @@ export default function HomeScreen() {
             keyExtractor={(item) => item.id.toString()}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContainer}
+            refreshControl={
+              <RefreshControl
+                refreshing={false}
+                onRefresh={() => fetchItems()}
+                tintColor={theme.tint}
+                colors={[theme.tint]}
+              />
+            }
             renderItem={({ item }) => (
               <View style={[styles.card, { backgroundColor: theme.card }]}> 
                 <TouchableOpacity
@@ -728,7 +735,7 @@ export default function HomeScreen() {
         }}
         onShow={() => {
           InteractionManager.runAfterInteractions(() => {
-            setTimeout(() => addTaskInputRef.current?.focus(), 150);
+            setTimeout(() => addTaskInputRef.current?.focus(), 350);
           });
         }}
       >
@@ -745,7 +752,7 @@ export default function HomeScreen() {
               placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
               value={addModalTitle}
               onChangeText={setAddModalTitle}
-              autoFocus
+              showSoftInputOnFocus
               maxLength={150}
             />
             <View style={styles.modalButtonRow}>
@@ -784,7 +791,7 @@ export default function HomeScreen() {
         }}
         onShow={() => {
           InteractionManager.runAfterInteractions(() => {
-            setTimeout(() => editTaskInputRef.current?.focus(), 150);
+            setTimeout(() => editTaskInputRef.current?.focus(), 350);
           });
         }}
       >
@@ -802,7 +809,7 @@ export default function HomeScreen() {
               placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
               value={editTitle}
               onChangeText={setEditTitle}
-              autoFocus
+              showSoftInputOnFocus
               maxLength={150}
             />
             <View style={styles.modalButtonRow}>
@@ -840,6 +847,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8F9FA' },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   innerContainer: {
     flex: 1,
     width: '100%',
@@ -875,6 +883,7 @@ const styles = StyleSheet.create({
   },
   header: { fontSize: 32, fontWeight: '800', color: '#1A1A1B', letterSpacing: -1 },
   listContainer: {
+    flexGrow: 1,
     paddingBottom: 120, // Space for bottom input
   },
   emptyContainer: {

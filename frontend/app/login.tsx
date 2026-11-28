@@ -69,8 +69,6 @@ export default function LoginScreen() {
       setIsLoading(true);
       await GoogleSignin.hasPlayServices();
       const res = await GoogleSignin.signIn();
-      // LOG THIS: Ensure it starts with 'eyJ...' and NOT 'ya29'
-      console.log("Android ID Token:", res.data?.idToken);
       const token = res.data?.idToken;
       if (token) {
         await saveToken('userToken', token);

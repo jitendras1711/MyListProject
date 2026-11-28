@@ -7,6 +7,7 @@ import {
     Modal,
     Platform,
     Pressable,
+    RefreshControl,
     StyleSheet,
     Text,
     TextInput,
@@ -34,7 +35,7 @@ interface TodoItem {
 export default function SubTaskScreen() {
     const addSubtaskInputRef = useRef<TextInput>(null);
     const editSubtaskInputRef = useRef<TextInput>(null);
-    const { id, parentTitle, grandparentTitle } = useLocalSearchParams();
+    const { id, parentTitle } = useLocalSearchParams();
     const taskId = Number(id);
     const router = useRouter();
     const { theme: contextTheme } = useThemeContext();
@@ -60,8 +61,6 @@ export default function SubTaskScreen() {
         onConfirm: () => void;
         onCancel: () => void;
     } | null>(null);
-
-    const backLabel = grandparentTitle ? `Back to ${grandparentTitle}` : 'Back to Home';
 
     const fetchSubTasks = useCallback(async () => {
         if (!taskId) return;
@@ -286,17 +285,23 @@ export default function SubTaskScreen() {
 
                 {/* Minimalist Input Card */}
                 {loading ? (
-                    <EmptyState
-                        iconName="hourglass-outline"
-                        title="Loading your subtasks"
-                        subtitle="Please wait while your subtasks are loaded."
-                    />
+                    <View style={styles.loadingContainer}>
+                        <ActivityIndicator size="large" color={theme.tint} />
+                    </View>
                 ) : (
                     <FlatList
                         data={items}
                         keyExtractor={(item) => item.id.toString()}
                         showsVerticalScrollIndicator={false}
                         contentContainerStyle={[styles.listContainer, { paddingBottom: 140 + insets.bottom }]}
+                        refreshControl={
+                            <RefreshControl
+                                refreshing={false}
+                                onRefresh={fetchSubTasks}
+                                tintColor={theme.tint}
+                                colors={[theme.tint]}
+                            />
+                        }
                         renderItem={({ item }) => (
                             <View style={[styles.card, { backgroundColor: theme.card }]}> 
                                 <TouchableOpacity
@@ -376,7 +381,7 @@ export default function SubTaskScreen() {
                 }}
                 onShow={() => {
                     InteractionManager.runAfterInteractions(() => {
-                        setTimeout(() => addSubtaskInputRef.current?.focus(), 150);
+                        setTimeout(() => addSubtaskInputRef.current?.focus(), 350);
                     });
                 }}
             >
@@ -393,7 +398,7 @@ export default function SubTaskScreen() {
                             placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
                             value={addModalTitle}
                             onChangeText={setAddModalTitle}
-                            autoFocus
+                            showSoftInputOnFocus
                             maxLength={150}
                         />
                         <View style={styles.modalButtonRow}>
@@ -469,7 +474,7 @@ export default function SubTaskScreen() {
                 }}
                 onShow={() => {
                     InteractionManager.runAfterInteractions(() => {
-                        setTimeout(() => editSubtaskInputRef.current?.focus(), 150);
+                        setTimeout(() => editSubtaskInputRef.current?.focus(), 350);
                     });
                 }}
             >
@@ -487,7 +492,7 @@ export default function SubTaskScreen() {
                             placeholderTextColor={isDark ? '#9DA5B2' : '#999'}
                             value={editTitle}
                             onChangeText={setEditTitle}
-                            autoFocus
+                            showSoftInputOnFocus
                             maxLength={150}
                         />
                         <View style={styles.modalButtonRow}>
@@ -525,6 +530,7 @@ export default function SubTaskScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: '#F8F9FA' },
+    loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     innerContainer: {
         flex: 1,
         width: '100%',
@@ -532,6 +538,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: Platform.OS === 'web' ? 40 : 20,
     },
     listContainer: {
+        flexGrow: 1,
         paddingBottom: 140,
     },
     emptyContainer: {
