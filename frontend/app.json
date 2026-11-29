@@ -18,7 +18,7 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "package": "com.jitendrabsawant.atomize",
-      "versionCode": 5,
+      "versionCode": 6,
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },

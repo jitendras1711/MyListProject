@@ -19,6 +19,7 @@ import Toast from '@/components/ui/toast';
 import { useThemeContext } from '@/hooks/theme-context';
 import EmptyState from '@/components/ui/empty-state';
 import { getToken, removeToken } from '../../utils/storage'; // Updated path
+import { clearCurrentUserListCache, readCachedList, writeCachedList } from '@/utils/list-cache';
 
 interface TodoItem {
   id: number;
@@ -35,6 +36,8 @@ interface Friend {
   email: string;
   name?: string;
 }
+
+const TASK_LIST_CACHE_KEY = 'home-tasks';
 
 export default function HomeScreen() {
   const addTaskInputRef = useRef<TextInput>(null);
@@ -153,12 +156,18 @@ export default function HomeScreen() {
     try {
       const res = await apiRequest('/items', { suppressErrorAlert: true });
       const data = await res.json();
-      setItems(data.filter((item: TodoItem) => !item.isCompleted));
+      const freshItems = data.filter((item: TodoItem) => !item.isCompleted);
+      setItems(currentItems =>
+        JSON.stringify(currentItems) === JSON.stringify(freshItems) ? currentItems : freshItems
+      );
+      void writeCachedList(TASK_LIST_CACHE_KEY, freshItems);
     } catch (err) {
       if (process.env.NODE_ENV !== 'production') {
         console.error(err);
       }
-      setFetchError("We couldn't load your tasks. Check your connection and try again.");
+      if (showLoading) {
+        setFetchError("We couldn't load your tasks. Check your connection and try again.");
+      }
     } finally {
       if (showLoading) setLoading(false);
     }
@@ -203,11 +212,19 @@ export default function HomeScreen() {
       const toggledItem = await res.json();
 
       if (toggledItem.isCompleted) {
-        setItems(prevItems => prevItems.filter(item => item.id !== toggledItem.id));
+        setItems(prevItems => {
+          const updatedItems = prevItems.filter(item => item.id !== toggledItem.id);
+          void writeCachedList(TASK_LIST_CACHE_KEY, updatedItems);
+          return updatedItems;
+        });
       } else {
-        setItems(prevItems => prevItems.map(item => 
-          item.id === toggledItem.id ? toggledItem : item
-        ));
+        setItems(prevItems => {
+          const updatedItems = prevItems.map(item =>
+            item.id === toggledItem.id ? toggledItem : item
+          );
+          void writeCachedList(TASK_LIST_CACHE_KEY, updatedItems);
+          return updatedItems;
+        });
       }
     } catch (err) {
       console.error('Error toggling item:', err);
@@ -261,7 +278,11 @@ export default function HomeScreen() {
       newItem.isSharedWithMe = false;
       newItem.sharedCount = 0;
       
-      setItems(prevItems => [newItem, ...prevItems]);
+      setItems(prevItems => {
+        const updatedItems = [newItem, ...prevItems];
+        void writeCachedList(TASK_LIST_CACHE_KEY, updatedItems);
+        return updatedItems;
+      });
       setAddModalVisible(false);
       setAddModalTitle('');
       setToastMessage('Task added successfully');
@@ -295,9 +316,13 @@ export default function HomeScreen() {
       updatedItem.sharedCount = editingTask.sharedCount;
       updatedItem.createdByName = editingTask.createdByName;
       
-      setItems(prevItems => prevItems.map(item => 
-        item.id === updatedItem.id ? updatedItem : item
-      ));
+      setItems(prevItems => {
+        const updatedItems = prevItems.map(item =>
+          item.id === updatedItem.id ? updatedItem : item
+        );
+        void writeCachedList(TASK_LIST_CACHE_KEY, updatedItems);
+        return updatedItems;
+      });
       setEditModalVisible(false);
       setEditingTask(null);
       setEditTitle('');
@@ -312,7 +337,11 @@ export default function HomeScreen() {
   const performDelete = async (id: number) => {
     try {
       await apiRequest(`/items/${id}`, { method: 'DELETE' });
-      setItems(prevItems => prevItems.filter(item => item.id !== id));
+      setItems(prevItems => {
+        const updatedItems = prevItems.filter(item => item.id !== id);
+        void writeCachedList(TASK_LIST_CACHE_KEY, updatedItems);
+        return updatedItems;
+      });
     } catch (err) {
       console.error('Error deleting item:', err);
     }
@@ -403,6 +432,7 @@ export default function HomeScreen() {
           await GoogleSignin.signOut();
         }
       }
+      await clearCurrentUserListCache();
       await removeToken('userToken');
       router.replace('/login');
     } catch {
@@ -411,7 +441,19 @@ export default function HomeScreen() {
   };
 
   useEffect(() => {
-    fetchItems();
+    const loadItems = async () => {
+      const cachedItems = await readCachedList<TodoItem[]>(TASK_LIST_CACHE_KEY);
+      const hasCachedItems = Array.isArray(cachedItems);
+
+      if (hasCachedItems) {
+        setItems(cachedItems);
+        setLoading(false);
+      }
+
+      await fetchItems(!hasCachedItems);
+    };
+
+    void loadItems();
     fetchFriends();
   }, []);
 

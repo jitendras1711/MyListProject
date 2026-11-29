@@ -9,6 +9,7 @@ import Constants from 'expo-constants';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as AuthSession from 'expo-auth-session';
 import { apiRequest } from '@/utils/api';
+import { clearCurrentUserListCache } from '@/utils/list-cache';
 
 interface UserInfo {
   name?: string;
@@ -89,6 +90,7 @@ export default function SettingsScreen() {
                 await GoogleSignin.signOut();
               }
             }
+            await clearCurrentUserListCache();
             await removeToken('userToken');
             router.replace('/login');
           } catch {
@@ -113,9 +115,10 @@ export default function SettingsScreen() {
             setIsDeleting(true);
             try {
               await apiRequest('/users/me', { method: 'DELETE' });
+              await clearCurrentUserListCache();
               await removeToken('userToken');
               router.replace('/login');
-            } catch (err) {
+            } catch {
               Alert.alert('Error', 'Failed to delete account. Please try again.');
             } finally {
               setIsDeleting(false);

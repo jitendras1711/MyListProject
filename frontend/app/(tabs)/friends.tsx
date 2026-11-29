@@ -7,12 +7,15 @@ import { api } from '@/utils/api';
 import { useNavigation } from 'expo-router';
 import { Colors } from '@/constants/theme';
 import { useThemeContext } from '@/hooks/theme-context';
+import { readCachedList, writeCachedList } from '@/utils/list-cache';
 
 interface User {
   id: string;
   email: string;
   name?: string;
 }
+
+const FRIENDS_LIST_CACHE_KEY = 'friends';
 
 const formatUserDisplay = (user: User): string => {
   if (user.name && user.name.trim().length > 0) {
@@ -46,18 +49,34 @@ export default function FriendsScreen() {
   }, [navigation, theme]);
 
   useEffect(() => {
-    loadFriends();
+    const loadInitialFriends = async () => {
+      const cachedFriends = await readCachedList<User[]>(FRIENDS_LIST_CACHE_KEY);
+      const hasCachedFriends = Array.isArray(cachedFriends);
+
+      if (hasCachedFriends) {
+        setFriends(cachedFriends);
+        setLoadingFriends(false);
+      }
+
+      await loadFriends(!hasCachedFriends);
+    };
+
+    void loadInitialFriends();
   }, []);
 
-  const loadFriends = async () => {
-    setLoadingFriends(true);
+  const loadFriends = async (showLoading = true) => {
+    if (showLoading) setLoadingFriends(true);
     try {
       const response = await api.get('/friends');
-      setFriends(Array.isArray(response) ? response : []);
+      const freshFriends = Array.isArray(response) ? response : [];
+      setFriends(currentFriends =>
+        JSON.stringify(currentFriends) === JSON.stringify(freshFriends) ? currentFriends : freshFriends
+      );
+      void writeCachedList(FRIENDS_LIST_CACHE_KEY, freshFriends);
     } catch (error) {
       console.error('Failed to load friends:', error);
     } finally {
-      setLoadingFriends(false);
+      if (showLoading) setLoadingFriends(false);
     }
   };
 
@@ -78,7 +97,7 @@ export default function FriendsScreen() {
   const addFriend = async (friendEmail: string) => {
     try {
       await api.post('/friends', { friendEmail });
-      loadFriends();
+      void loadFriends(false);
       setSearchResults([]);
       setSearchQuery('');
       Alert.alert('Success', 'Friend added!');
@@ -91,7 +110,7 @@ export default function FriendsScreen() {
   const removeFriend = async (friendEmail: string) => {
     try {
       await api.delete(`/friends/${encodeURIComponent(friendEmail)}`);
-      loadFriends();
+      void loadFriends(false);
       Alert.alert('Success', 'Friend removed!');
     } catch (error) {
       console.error('Failed to remove friend:', error);

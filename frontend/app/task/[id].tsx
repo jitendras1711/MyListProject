@@ -22,6 +22,7 @@ import { apiRequest } from '../../utils/api';
 import { useThemeContext } from '@/hooks/theme-context';
 import { Colors } from '@/constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { readCachedList, writeCachedList } from '@/utils/list-cache';
 
 interface TodoItem {
     id: number;
@@ -62,24 +63,41 @@ export default function SubTaskScreen() {
         onCancel: () => void;
     } | null>(null);
 
-    const fetchSubTasks = useCallback(async () => {
+    const subtaskCacheKey = `subtasks-${taskId}`;
+
+    const fetchSubTasks = useCallback(async (showLoading = true) => {
         if (!taskId) return;
 
-        setLoading(true);
+        if (showLoading) setLoading(true);
         try {
             const res = await apiRequest(`/items?parentId=${taskId}`);
             const data = await res.json();
-            setItems(data);
+            setItems(currentItems =>
+                JSON.stringify(currentItems) === JSON.stringify(data) ? currentItems : data
+            );
+            void writeCachedList(subtaskCacheKey, data);
         } catch (err) {
             console.error('Error fetching subtasks:', err);
         } finally {
-            setLoading(false);
+            if (showLoading) setLoading(false);
         }
-    }, [taskId]);
+    }, [subtaskCacheKey, taskId]);
 
     useEffect(() => {
-        fetchSubTasks();
-    }, [fetchSubTasks]);
+        const loadInitialSubtasks = async () => {
+            const cachedSubtasks = await readCachedList<TodoItem[]>(subtaskCacheKey);
+            const hasCachedSubtasks = Array.isArray(cachedSubtasks);
+
+            if (hasCachedSubtasks) {
+                setItems(cachedSubtasks);
+                setLoading(false);
+            }
+
+            await fetchSubTasks(!hasCachedSubtasks);
+        };
+
+        void loadInitialSubtasks();
+    }, [fetchSubTasks, subtaskCacheKey]);
 
     const openActionMenu = (item: TodoItem) => {
         setSelectedActionItem(item);
@@ -124,7 +142,11 @@ export default function SubTaskScreen() {
             // Set ownership properties for newly added subtasks
             newItem.isOwnedByCurrentUser = true;
             
-            setItems(prevItems => [newItem, ...prevItems]);
+            setItems(prevItems => {
+                const updatedItems = [newItem, ...prevItems];
+                void writeCachedList(subtaskCacheKey, updatedItems);
+                return updatedItems;
+            });
             setAddModalVisible(false);
             setAddModalTitle('');
             setToastMessage('Subtask added successfully');
@@ -156,9 +178,13 @@ export default function SubTaskScreen() {
             updatedItem.isOwnedByCurrentUser = editingTask.isOwnedByCurrentUser;
             updatedItem.createdByName = editingTask.createdByName;
             
-            setItems(prevItems => prevItems.map(item => 
-                item.id === updatedItem.id ? updatedItem : item
-            ));
+            setItems(prevItems => {
+                const updatedItems = prevItems.map(item =>
+                    item.id === updatedItem.id ? updatedItem : item
+                );
+                void writeCachedList(subtaskCacheKey, updatedItems);
+                return updatedItems;
+            });
             setEditModalVisible(false);
             setEditingTask(null);
             setEditTitle('');
@@ -207,9 +233,13 @@ export default function SubTaskScreen() {
         try {
             const res = await apiRequest(`/items/${itemId}/toggle`, { method: 'PUT' });
             const toggledItem = await res.json();
-            setItems(prevItems => prevItems.map(item => 
-                item.id === toggledItem.id ? toggledItem : item
-            ));
+            setItems(prevItems => {
+                const updatedItems = prevItems.map(item =>
+                    item.id === toggledItem.id ? toggledItem : item
+                );
+                void writeCachedList(subtaskCacheKey, updatedItems);
+                return updatedItems;
+            });
         } catch (err) {
             console.error('Error toggling item:', err);
         }
@@ -258,7 +288,11 @@ export default function SubTaskScreen() {
 
         try {
             await apiRequest(`/items/${itemId}`, { method: 'DELETE' });
-            setItems(prevItems => prevItems.filter(item => item.id !== itemId));
+            setItems(prevItems => {
+                const updatedItems = prevItems.filter(item => item.id !== itemId);
+                void writeCachedList(subtaskCacheKey, updatedItems);
+                return updatedItems;
+            });
         } catch (err) {
             console.error('Error deleting item:', err);
         }
