@@ -1,6 +1,51 @@
 @backend_HostAddress = http://localhost:5024
+@authToken = replace-with-google-id-token
+@friendRequestId = 1
 
-GET {{backend_HostAddress}}/weatherforecast/
+### Get accepted friends
+GET {{backend_HostAddress}}/friends
 Accept: application/json
+Authorization: Bearer {{authToken}}
 
 ###
+
+### Get incoming and outgoing friend requests
+GET {{backend_HostAddress}}/friends/requests
+Accept: application/json
+Authorization: Bearer {{authToken}}
+
+###
+
+### Get a pending friend request
+GET {{backend_HostAddress}}/friends/requests/{{friendRequestId}}
+Accept: application/json
+Authorization: Bearer {{authToken}}
+
+###
+
+### Send a friend request
+POST {{backend_HostAddress}}/friends/requests
+Content-Type: application/json
+Authorization: Bearer {{authToken}}
+
+{
+  "friendEmail": "friend@example.com"
+}
+
+###
+
+### Accept an incoming request
+POST {{backend_HostAddress}}/friends/requests/{{friendRequestId}}/accept
+Authorization: Bearer {{authToken}}
+
+###
+
+### Decline an incoming request
+POST {{backend_HostAddress}}/friends/requests/{{friendRequestId}}/decline
+Authorization: Bearer {{authToken}}
+
+###
+
+### Cancel an outgoing request
+DELETE {{backend_HostAddress}}/friends/requests/{{friendRequestId}}
+Authorization: Bearer {{authToken}}

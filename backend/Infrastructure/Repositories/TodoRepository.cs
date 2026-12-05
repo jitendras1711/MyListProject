@@ -132,20 +132,20 @@ public class TodoRepository : ITodoRepository
         return true;
     }
 
-    public async Task<TodoUser?> GetUserByEmailAsync(string email)
+    public async Task<TodoUser?> GetUserByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
         var normalizedEmail = email.Trim().ToLowerInvariant();
-        return await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail);
+        return await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
     }
 
-    public async Task<TodoUser?> GetUserByIdAsync(string userId)
+    public async Task<TodoUser?> GetUserByIdAsync(string userId, CancellationToken cancellationToken = default)
     {
-        return await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        return await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
     }
 
-    public async Task<TodoUser> AddOrUpdateUserAsync(TodoUser user)
+    public async Task<TodoUser> AddOrUpdateUserAsync(TodoUser user, CancellationToken cancellationToken = default)
     {
-        var existing = await _db.Users.FirstOrDefaultAsync(u => u.Id == user.Id);
+        var existing = await _db.Users.FirstOrDefaultAsync(u => u.Id == user.Id, cancellationToken);
         if (existing is null)
         {
             _db.Users.Add(user);
@@ -155,7 +155,7 @@ public class TodoRepository : ITodoRepository
             existing.Email = user.Email;
         }
 
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(cancellationToken);
         return user;
     }
 
@@ -244,32 +244,145 @@ public class TodoRepository : ITodoRepository
             .ToListAsync();
     }
 
-    public async Task<bool> AddFriendAsync(string userId, string friendId)
+    public async Task<List<FriendRequest>> GetFriendRequestsAsync(string userId, CancellationToken cancellationToken)
     {
-        if (userId == friendId) return false;
+        return await _db.FriendRequests
+            .Where(request => request.RequesterId == userId || request.AddresseeId == userId)
+            .Include(request => request.Requester)
+            .Include(request => request.Addressee)
+            .OrderBy(request => request.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
 
-        var existing = await _db.UserFriends
-            .FirstOrDefaultAsync(uf => uf.UserId == userId && uf.FriendId == friendId);
-        if (existing is not null) return true;
+    public async Task<FriendRequest?> GetFriendRequestAsync(
+        int requestId,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        return await _db.FriendRequests
+            .Where(request =>
+                request.Id == requestId &&
+                (request.RequesterId == userId || request.AddresseeId == userId))
+            .Include(request => request.Requester)
+            .Include(request => request.Addressee)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
 
-        var friend = new UserFriend
+    public async Task<FriendRequest?> CreateFriendRequestAsync(
+        string userId,
+        string friendId,
+        CancellationToken cancellationToken)
+    {
+        if (userId == friendId)
+            return null;
+
+        var existingFriend = await _db.UserFriends
+            .AnyAsync(friend =>
+                (friend.UserId == userId && friend.FriendId == friendId) ||
+                (friend.UserId == friendId && friend.FriendId == userId),
+                cancellationToken);
+        if (existingFriend)
+            return null;
+
+        var existingRequest = await _db.FriendRequests
+            .AnyAsync(request =>
+                (request.RequesterId == userId && request.AddresseeId == friendId) ||
+                (request.RequesterId == friendId && request.AddresseeId == userId),
+                cancellationToken);
+        if (existingRequest)
+            return null;
+
+        var request = new FriendRequest
         {
-            UserId = userId,
-            FriendId = friendId,
-            AddedAt = DateTime.UtcNow,
+            RequesterId = userId,
+            AddresseeId = friendId,
+            CreatedAt = DateTimeOffset.UtcNow,
         };
 
-        _db.UserFriends.Add(friend);
+        _db.FriendRequests.Add(request);
+        await _db.SaveChangesAsync(cancellationToken);
+        return request;
+    }
 
-        var reciprocal = new UserFriend
+    public async Task<bool> AcceptFriendRequestAsync(
+        string userId,
+        int requestId,
+        CancellationToken cancellationToken)
+    {
+        var request = await _db.FriendRequests
+            .FirstOrDefaultAsync(friendRequest =>
+                friendRequest.Id == requestId && friendRequest.AddresseeId == userId,
+                cancellationToken);
+        if (request is null)
+            return false;
+
+        var requesterId = request.RequesterId;
+        if (!await _db.UserFriends.AnyAsync(friend =>
+                friend.UserId == userId && friend.FriendId == requesterId,
+                cancellationToken))
         {
-            UserId = friendId,
-            FriendId = userId,
-            AddedAt = DateTime.UtcNow,
-        };
+            _db.UserFriends.Add(new UserFriend
+            {
+                UserId = userId,
+                FriendId = requesterId,
+                AddedAt = DateTime.UtcNow,
+            });
+        }
 
-        _db.UserFriends.Add(reciprocal);
-        await _db.SaveChangesAsync();
+        if (!await _db.UserFriends.AnyAsync(friend =>
+                friend.UserId == requesterId && friend.FriendId == userId,
+                cancellationToken))
+        {
+            _db.UserFriends.Add(new UserFriend
+            {
+                UserId = requesterId,
+                FriendId = userId,
+                AddedAt = DateTime.UtcNow,
+            });
+        }
+
+        var reciprocalRequests = await _db.FriendRequests
+            .Where(friendRequest =>
+                friendRequest.RequesterId == request.AddresseeId &&
+                friendRequest.AddresseeId == request.RequesterId)
+            .ToListAsync(cancellationToken);
+        _db.FriendRequests.Remove(request);
+        _db.FriendRequests.RemoveRange(reciprocalRequests);
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeclineFriendRequestAsync(
+        string userId,
+        int requestId,
+        CancellationToken cancellationToken)
+    {
+        var request = await _db.FriendRequests
+            .FirstOrDefaultAsync(friendRequest =>
+                friendRequest.Id == requestId && friendRequest.AddresseeId == userId,
+                cancellationToken);
+        if (request is null)
+            return false;
+
+        _db.FriendRequests.Remove(request);
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> CancelFriendRequestAsync(
+        string userId,
+        int requestId,
+        CancellationToken cancellationToken)
+    {
+        var request = await _db.FriendRequests
+            .FirstOrDefaultAsync(friendRequest =>
+                friendRequest.Id == requestId && friendRequest.RequesterId == userId,
+                cancellationToken);
+        if (request is null)
+            return false;
+
+        _db.FriendRequests.Remove(request);
+        await _db.SaveChangesAsync(cancellationToken);
         return true;
     }
 
@@ -296,6 +409,11 @@ public class TodoRepository : ITodoRepository
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
         if (user == null) return false;
+
+        var friendRequests = await _db.FriendRequests
+            .Where(request => request.RequesterId == userId || request.AddresseeId == userId)
+            .ToListAsync();
+        _db.FriendRequests.RemoveRange(friendRequests);
 
         // Due to cascade delete settings in EF Core (if configured), 
         // removing the user should remove their items, friends, and shares.

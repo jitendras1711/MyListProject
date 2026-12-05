@@ -4,7 +4,7 @@ Use this copy in Play Console under **Grow users > Store presence > Store listin
 
 ## App name
 
-Atomize
+Atomize - Tasks Lists
 
 ## Short description
 

@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Colors } from '@/constants/theme';
 import ConfirmationModal from '@/components/ui/confirmation-modal';
+import SyncStatus from '@/components/ui/sync-status';
 import Toast from '@/components/ui/toast';
 import { useThemeContext } from '@/hooks/theme-context';
 import EmptyState from '@/components/ui/empty-state';
@@ -51,6 +52,7 @@ export default function HomeScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [menuVisible, setMenuVisible] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [syncingRequests, setSyncingRequests] = useState(0);
   const [fetchError, setFetchError] = useState('');
   const [confirmation, setConfirmation] = useState<{
     title: string;
@@ -152,6 +154,7 @@ export default function HomeScreen() {
 
   const fetchItems = async (showLoading = true) => {
     if (showLoading) setLoading(true);
+    else setSyncingRequests(count => count + 1);
     setFetchError('');
     try {
       const res = await apiRequest('/items', { suppressErrorAlert: true });
@@ -170,6 +173,7 @@ export default function HomeScreen() {
       }
     } finally {
       if (showLoading) setLoading(false);
+      else setSyncingRequests(count => Math.max(0, count - 1));
     }
   };
 
@@ -484,20 +488,22 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <FlatList
-            data={items}
-            keyExtractor={(item) => item.id.toString()}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContainer}
-            refreshControl={
-              <RefreshControl
-                refreshing={false}
-                onRefresh={() => fetchItems()}
-                tintColor={theme.tint}
-                colors={[theme.tint]}
-              />
-            }
-            renderItem={({ item }) => (
+          <View style={{ flex: 1 }}>
+            <SyncStatus color={theme.icon} visible={syncingRequests > 0} />
+            <FlatList
+              data={items}
+              keyExtractor={(item) => item.id.toString()}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.listContainer}
+              refreshControl={
+                <RefreshControl
+                  refreshing={false}
+                  onRefresh={() => fetchItems(false)}
+                  tintColor={theme.tint}
+                  colors={[theme.tint]}
+                />
+              }
+              renderItem={({ item }) => (
               <View style={[styles.card, { backgroundColor: theme.card }]}> 
                 <TouchableOpacity
                   onPress={() => router.push({ pathname: "/task/[id]", params: { id: item.id, parentTitle: item.title } })}
@@ -540,15 +546,16 @@ export default function HomeScreen() {
                   )}
                 </View>
               </View>
-            )}
-            ListEmptyComponent={
-              <EmptyState
-                iconName="list-outline"
-                title="No tasks yet"
-                subtitle="Add your first task below"
-              />
-            }
-          />
+              )}
+              ListEmptyComponent={
+                <EmptyState
+                  iconName="list-outline"
+                  title="No tasks yet"
+                  subtitle="Add your first task below"
+                />
+              }
+            />
+          </View>
         )}
       </View>
 

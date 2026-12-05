@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import ConfirmationModal from '@/components/ui/confirmation-modal';
 import EmptyState from '@/components/ui/empty-state';
+import SyncStatus from '@/components/ui/sync-status';
 import Toast from '@/components/ui/toast';
 import { apiRequest } from '../../utils/api';
 import { useThemeContext } from '@/hooks/theme-context';
@@ -54,6 +55,7 @@ export default function SubTaskScreen() {
     const [actionMenuVisible, setActionMenuVisible] = useState(false);
     const [selectedActionItem, setSelectedActionItem] = useState<TodoItem | null>(null);
     const [loading, setLoading] = useState(true);
+    const [syncingRequests, setSyncingRequests] = useState(0);
     const [addLoading, setAddLoading] = useState(false);
     const [editLoading, setEditLoading] = useState(false);
     const [confirmation, setConfirmation] = useState<{
@@ -69,6 +71,7 @@ export default function SubTaskScreen() {
         if (!taskId) return;
 
         if (showLoading) setLoading(true);
+        else setSyncingRequests(count => count + 1);
         try {
             const res = await apiRequest(`/items?parentId=${taskId}`);
             const data = await res.json();
@@ -80,6 +83,7 @@ export default function SubTaskScreen() {
             console.error('Error fetching subtasks:', err);
         } finally {
             if (showLoading) setLoading(false);
+            else setSyncingRequests(count => Math.max(0, count - 1));
         }
     }, [subtaskCacheKey, taskId]);
 
@@ -323,20 +327,22 @@ export default function SubTaskScreen() {
                         <ActivityIndicator size="large" color={theme.tint} />
                     </View>
                 ) : (
-                    <FlatList
-                        data={items}
-                        keyExtractor={(item) => item.id.toString()}
-                        showsVerticalScrollIndicator={false}
-                        contentContainerStyle={[styles.listContainer, { paddingBottom: 140 + insets.bottom }]}
-                        refreshControl={
-                            <RefreshControl
-                                refreshing={false}
-                                onRefresh={fetchSubTasks}
-                                tintColor={theme.tint}
-                                colors={[theme.tint]}
-                            />
-                        }
-                        renderItem={({ item }) => (
+                    <View style={{ flex: 1 }}>
+                        <SyncStatus color={theme.icon} visible={syncingRequests > 0} />
+                        <FlatList
+                            data={items}
+                            keyExtractor={(item) => item.id.toString()}
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={[styles.listContainer, { paddingBottom: 140 + insets.bottom }]}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={false}
+                                    onRefresh={() => fetchSubTasks(false)}
+                                    tintColor={theme.tint}
+                                    colors={[theme.tint]}
+                                />
+                            }
+                            renderItem={({ item }) => (
                             <View style={[styles.card, { backgroundColor: theme.card }]}> 
                                 <TouchableOpacity
                                     onPress={() => router.push({
@@ -374,15 +380,16 @@ export default function SubTaskScreen() {
                                     )}
                                 </View>
                             </View>
-                        )}
-                        ListEmptyComponent={
-                            <EmptyState
-                                iconName="list-outline"
-                                title="No subtasks yet"
-                                subtitle="Add your first subtask below"
-                            />
-                        }
-                    />
+                            )}
+                            ListEmptyComponent={
+                                <EmptyState
+                                    iconName="list-outline"
+                                    title="No subtasks yet"
+                                    subtitle="Add your first subtask below"
+                                />
+                            }
+                        />
+                    </View>
                 )}
             </View>
 

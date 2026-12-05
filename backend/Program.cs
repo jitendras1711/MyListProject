@@ -269,22 +269,147 @@ app.MapGet("/friends", async (ClaimsPrincipal user, TodoService todoService) =>
     return Results.Ok(friends);
 }).RequireAuthorization();
 
-// ADD a friend
-app.MapPost("/friends", async (AddFriendRequest request, ClaimsPrincipal user, TodoService todoService) =>
+// GET pending friend requests
+app.MapGet("/friends/requests/{requestId:int}", async (
+    int requestId,
+    ClaimsPrincipal user,
+    TodoService todoService,
+    CancellationToken cancellationToken) =>
 {
     var userId = GetClaimValue(user, ClaimTypes.NameIdentifier);
     if (string.IsNullOrEmpty(userId))
         return Results.Unauthorized();
 
-    if (string.IsNullOrEmpty(request.FriendEmail))
+    var request = await todoService.GetFriendRequestAsync(userId, requestId, cancellationToken);
+    return request is null ? Results.NotFound() : Results.Ok(request);
+})
+    .WithName("GetFriendRequest")
+    .WithSummary("Get a pending friend request")
+    .WithDescription("Returns a pending request only to its sender or recipient.")
+    .Produces(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status404NotFound)
+    .RequireAuthorization();
+
+app.MapGet("/friends/requests", async (
+    ClaimsPrincipal user,
+    TodoService todoService,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetClaimValue(user, ClaimTypes.NameIdentifier);
+    if (string.IsNullOrEmpty(userId))
+        return Results.Unauthorized();
+
+    var requests = await todoService.GetFriendRequestsAsync(userId, cancellationToken);
+    return Results.Ok(requests);
+})
+    .WithName("GetFriendRequests")
+    .WithSummary("Get pending friend requests")
+    .WithDescription("Returns incoming requests and requests sent by the authenticated user.")
+    .Produces(StatusCodes.Status200OK)
+    .RequireAuthorization();
+
+// SEND a friend request
+app.MapPost("/friends/requests", async (
+    backend.Models.CreateFriendRequestRequest request,
+    ClaimsPrincipal user,
+    TodoService todoService,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetClaimValue(user, ClaimTypes.NameIdentifier);
+    var email = GetClaimValue(user, ClaimTypes.Email);
+    var name = GetClaimValue(user, ClaimTypes.Name) ?? GetClaimValue(user, "name");
+    if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(email))
+        return Results.Unauthorized();
+
+    await todoService.EnsureUserAsync(userId, email, name, cancellationToken);
+
+    if (string.IsNullOrWhiteSpace(request.FriendEmail))
         return Results.BadRequest("Friend email is required");
 
-    var success = await todoService.AddFriendAsync(userId, request.FriendEmail);
-    if (!success)
-        return Results.BadRequest("Could not add friend");
+    var created = await todoService.CreateFriendRequestAsync(userId, request.FriendEmail, cancellationToken);
+    if (created is null)
+        return Results.Conflict("Could not send request. The user may not exist, may already be your friend, or may already have a pending request.");
 
-    return Results.Ok(new { message = "Friend added successfully" });
-}).RequireAuthorization();
+    return Results.Created($"/friends/requests/{created.Id}", new { requestId = created.Id, message = "Friend request sent" });
+})
+    .WithName("SendFriendRequest")
+    .WithSummary("Send a friend request")
+    .WithDescription("Creates a pending request; it does not create a friendship until accepted.")
+    .Produces(StatusCodes.Status201Created)
+    .Produces(StatusCodes.Status409Conflict)
+    .RequireAuthorization();
+
+// ACCEPT an incoming friend request
+app.MapPost("/friends/requests/{requestId:int}/accept", async (
+    int requestId,
+    ClaimsPrincipal user,
+    TodoService todoService,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetClaimValue(user, ClaimTypes.NameIdentifier);
+    if (string.IsNullOrEmpty(userId))
+        return Results.Unauthorized();
+
+    var accepted = await todoService.AcceptFriendRequestAsync(userId, requestId, cancellationToken);
+    if (!accepted)
+        return Results.NotFound("Incoming friend request not found.");
+
+    return Results.Ok(new { message = "Friend request accepted" });
+})
+    .WithName("AcceptFriendRequest")
+    .WithSummary("Accept an incoming friend request")
+    .WithDescription("Accepts a request addressed to the authenticated user and creates a mutual friendship.")
+    .Produces(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status404NotFound)
+    .RequireAuthorization();
+
+// DECLINE an incoming friend request
+app.MapPost("/friends/requests/{requestId:int}/decline", async (
+    int requestId,
+    ClaimsPrincipal user,
+    TodoService todoService,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetClaimValue(user, ClaimTypes.NameIdentifier);
+    if (string.IsNullOrEmpty(userId))
+        return Results.Unauthorized();
+
+    var declined = await todoService.DeclineFriendRequestAsync(userId, requestId, cancellationToken);
+    if (!declined)
+        return Results.NotFound("Incoming friend request not found.");
+
+    return Results.Ok(new { message = "Friend request declined" });
+})
+    .WithName("DeclineFriendRequest")
+    .WithSummary("Decline an incoming friend request")
+    .WithDescription("Removes a pending request addressed to the authenticated user.")
+    .Produces(StatusCodes.Status200OK)
+    .Produces(StatusCodes.Status404NotFound)
+    .RequireAuthorization();
+
+// CANCEL an outgoing friend request
+app.MapDelete("/friends/requests/{requestId:int}", async (
+    int requestId,
+    ClaimsPrincipal user,
+    TodoService todoService,
+    CancellationToken cancellationToken) =>
+{
+    var userId = GetClaimValue(user, ClaimTypes.NameIdentifier);
+    if (string.IsNullOrEmpty(userId))
+        return Results.Unauthorized();
+
+    var cancelled = await todoService.CancelFriendRequestAsync(userId, requestId, cancellationToken);
+    if (!cancelled)
+        return Results.NotFound("Outgoing friend request not found.");
+
+    return Results.NoContent();
+})
+    .WithName("CancelFriendRequest")
+    .WithSummary("Cancel an outgoing friend request")
+    .WithDescription("Cancels a pending request sent by the authenticated user.")
+    .Produces(StatusCodes.Status204NoContent)
+    .Produces(StatusCodes.Status404NotFound)
+    .RequireAuthorization();
 
 // REMOVE a friend
 app.MapDelete("/friends/{friendEmail}", async (string friendEmail, ClaimsPrincipal user, TodoService todoService) =>
@@ -318,5 +443,4 @@ app.MapDelete("/users/me", async (ClaimsPrincipal user, TodoService todoService)
 app.Run();
 
 public record ShareRequest(List<string> Emails);
-public record AddFriendRequest(string FriendEmail);
 public record UpdateTodoRequest(string Title);

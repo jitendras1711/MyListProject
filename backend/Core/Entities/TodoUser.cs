@@ -11,4 +11,6 @@ public class TodoUser
     public ICollection<SharedTodo> SharedTodos { get; set; } = new List<SharedTodo>();
     public ICollection<UserFriend> Friends { get; set; } = new List<UserFriend>();
     public ICollection<UserFriend> FriendOf { get; set; } = new List<UserFriend>();
+    public ICollection<FriendRequest> SentFriendRequests { get; set; } = new List<FriendRequest>();
+    public ICollection<FriendRequest> ReceivedFriendRequests { get; set; } = new List<FriendRequest>();
 }

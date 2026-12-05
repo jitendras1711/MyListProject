@@ -59,6 +59,15 @@ const demoFriends = [
   { id: 'demo-friend-1', email: 'friend@example.com', name: 'Demo Friend' },
 ];
 
+const demoFriendRequests = [
+  {
+    requestId: 1,
+    requester: { id: 'demo-requester', email: 'requester@example.com', name: 'Demo Requester' },
+    addresseeId: 'demo-user',
+  },
+];
+let nextDemoFriendRequestId = 2;
+
 const demoResponse = (body: unknown, status = 200) => new Response(
   body === undefined ? null : JSON.stringify(body),
   { status, headers: { 'Content-Type': 'application/json' } },
@@ -137,12 +146,77 @@ const demoRequest = async (endpoint: string, options: RequestInit): Promise<Resp
   }
 
   if (path === '/friends' && method === 'GET') return demoResponse(demoFriends);
-  if (path === '/friends' && method === 'POST') {
+  if (path === '/friends/requests' && method === 'GET') {
+    return demoResponse({
+      incoming: demoFriendRequests
+        .filter(request => request.addresseeId === 'demo-user')
+        .map(request => ({
+          requestId: request.requestId,
+          user: request.requester,
+          createdAt: new Date().toISOString(),
+        })),
+      outgoing: demoFriendRequests
+        .filter(request => request.requester.id === 'demo-user')
+        .map(request => ({
+          requestId: request.requestId,
+          user: { id: 'demo-search-user', email: 'reviewer@example.com', name: 'Demo Reviewer' },
+          createdAt: new Date().toISOString(),
+        })),
+    });
+  }
+  if (path === '/friends/requests' && method === 'POST') {
     const email = String(body.friendEmail ?? '').trim().toLowerCase();
-    if (email && !demoFriends.some(friend => friend.email === email)) {
-      demoFriends.push({ id: `demo-${Date.now()}`, email, name: 'Demo Friend' });
+    const alreadyFriend = demoFriends.some(friend => friend.email === email);
+    const alreadyRequested = demoFriendRequests.some(request =>
+      request.requester.email === email ||
+      (request.requester.id === 'demo-user' && 'reviewer@example.com' === email),
+    );
+    if (!email || alreadyFriend || alreadyRequested) {
+      return demoResponse({ message: 'A friend relationship or request already exists.' }, 409);
     }
-    return demoResponse({ message: 'Friend added successfully' });
+    demoFriendRequests.push({
+      requestId: nextDemoFriendRequestId++,
+      requester: { id: 'demo-user', email: 'demo@example.com', name: 'Demo User' },
+      addresseeId: 'demo-search-user',
+    });
+    return demoResponse({ requestId: nextDemoFriendRequestId - 1, message: 'Friend request sent' }, 201);
+  }
+  const friendRequestMatch = path.match(/^\/friends\/requests\/(\d+)(?:\/(accept|decline))?$/);
+  if (friendRequestMatch) {
+    const requestId = Number(friendRequestMatch[1]);
+    const action = friendRequestMatch[2];
+    const requestIndex = demoFriendRequests.findIndex(request => request.requestId === requestId);
+    if (requestIndex < 0) return demoResponse({ message: 'Friend request not found' }, 404);
+    const request = demoFriendRequests[requestIndex];
+    if (method === 'GET') {
+      const isRequester = request.requester.id === 'demo-user';
+      const user = isRequester
+        ? { id: request.addresseeId, email: 'reviewer@example.com', name: 'Demo Reviewer' }
+        : request.requester;
+      return demoResponse({
+        requestId: request.requestId,
+        user,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    if (method === 'DELETE' && request.requester.id === 'demo-user') {
+      demoFriendRequests.splice(requestIndex, 1);
+      return demoResponse(undefined, 204);
+    }
+    if (method === 'POST' && action === 'accept' && request.addresseeId === 'demo-user') {
+      demoFriends.push({
+        id: request.requester.id,
+        email: request.requester.email,
+        name: request.requester.name,
+      });
+      demoFriendRequests.splice(requestIndex, 1);
+      return demoResponse({ message: 'Friend request accepted' });
+    }
+    if (method === 'POST' && action === 'decline' && request.addresseeId === 'demo-user') {
+      demoFriendRequests.splice(requestIndex, 1);
+      return demoResponse({ message: 'Friend request declined' });
+    }
+    return demoResponse({ message: 'Friend request action is not allowed' }, 404);
   }
   if (path.startsWith('/friends/') && method === 'DELETE') {
     const email = decodeURIComponent(path.slice('/friends/'.length));
@@ -152,9 +226,11 @@ const demoRequest = async (endpoint: string, options: RequestInit): Promise<Resp
   }
   if (path === '/users/search' && method === 'GET') {
     const query = (url.searchParams.get('q') ?? '').toLowerCase();
-    return demoResponse(query ? [
+    const searchableUsers = [
+      { id: 'demo-requester', email: 'requester@example.com', name: 'Demo Requester' },
       { id: 'demo-search-user', email: 'reviewer@example.com', name: 'Demo Reviewer' },
-    ] : []);
+    ];
+    return demoResponse(searchableUsers.filter(user => user.email.toLowerCase().includes(query)));
   }
   if (path === '/users/me' && method === 'DELETE') return demoResponse(undefined, 204);
 
