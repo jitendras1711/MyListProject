@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
-import { ActivityIndicator, View, Text, TextInput, FlatList, TouchableOpacity, Alert, Image, RefreshControl, StyleSheet } from 'react-native';
+import { ActivityIndicator, View, Text, TextInput, ScrollView, TouchableOpacity, Alert, Image, RefreshControl, StyleSheet } from 'react-native';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import ConfirmationModal from '@/components/ui/confirmation-modal';
@@ -297,90 +297,83 @@ const renderSearchResult = ({ item }: { item: User }) => {
 
   return (
     <ThemedView style={{ flex: 1, padding: 20, backgroundColor: theme.background }}>
-      <ThemedText type="title">Find Friends</ThemedText>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={syncingRequests > 0}
+            onRefresh={() => loadFriends(false)}
+            tintColor={theme.tint}
+            colors={[theme.tint]}
+          />
+        }
+      >
+        <ThemedText type="title">Find Friends</ThemedText>
 
-      <TextInput
-        placeholder="Search users by email"
-        value={searchQuery}
-        onChangeText={(text) => {
-          setSearchQuery(text);
-          searchUsers(text);
-        }}
-        placeholderTextColor={theme.tabIconDefault}
-        style={[styles.searchInput, { color: theme.text, borderColor: theme.tabIconDefault, backgroundColor: theme.card }]}
-      />
-
-      {searchResults.length > 0 && (
-        <FlatList
-          data={searchResults}
-          keyExtractor={(item) => item.id}
-          renderItem={renderSearchResult}
-          style={{ maxHeight: 200, marginBottom: 10 }}
-          scrollEnabled={true}
+        <TextInput
+          placeholder="Search users by email"
+          value={searchQuery}
+          onChangeText={(text) => {
+            setSearchQuery(text);
+            searchUsers(text);
+          }}
+          placeholderTextColor={theme.tabIconDefault}
+          style={[styles.searchInput, { color: theme.text, borderColor: theme.tabIconDefault, backgroundColor: theme.card }]}
         />
-      )}
 
-      <ThemedText type="subtitle" style={{ marginTop: 16 }}>Incoming requests</ThemedText>
-      {friendRequestsStatus === 'loading' ? (
-        <ThemedText style={styles.emptyRequestText}>Loading requests…</ThemedText>
-      ) : friendRequestsStatus === 'error' ? (
-        <View style={styles.requestError}>
-          <ThemedText style={styles.emptyRequestText}>
-            Couldn’t load friend requests. Check that the backend is updated and its database migration is applied.
-          </ThemedText>
-          <TouchableOpacity onPress={loadFriendRequests} style={styles.retryRequestButton}>
-            <Text style={[styles.removeButtonText, { color: theme.tint }]}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : incomingRequests.length > 0 ? (
-        <FlatList
-          data={incomingRequests}
-          keyExtractor={request => request.requestId.toString()}
-          renderItem={({ item }) => renderIncomingRequest(item)}
-          style={{ maxHeight: 160 }}
-        />
-      ) : (
-        <ThemedText style={styles.emptyRequestText}>No new friend requests.</ThemedText>
-      )}
+        {searchResults.length > 0 && (
+          <View style={{ marginBottom: 10 }}>
+            {searchResults.map(item => (
+              <React.Fragment key={item.id}>{renderSearchResult({ item })}</React.Fragment>
+            ))}
+          </View>
+        )}
 
-      {friendRequestsStatus === 'loaded' && outgoingRequests.length > 0 && (
-        <>
+        <ThemedText type="subtitle" style={{ marginTop: 16 }}>Incoming requests</ThemedText>
+        {friendRequestsStatus === 'loading' ? (
+          <ThemedText style={styles.emptyRequestText}>Loading requests…</ThemedText>
+        ) : friendRequestsStatus === 'error' ? (
+          <View style={styles.requestError}>
+            <ThemedText style={styles.emptyRequestText}>
+              Couldn’t load friend requests. Check that the backend is updated and its database migration is applied.
+            </ThemedText>
+            <TouchableOpacity onPress={loadFriendRequests} style={styles.retryRequestButton}>
+              <Text style={[styles.removeButtonText, { color: theme.tint }]}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : incomingRequests.length > 0 ? (
+          incomingRequests.map(request => (
+            <React.Fragment key={request.requestId}>{renderIncomingRequest(request)}</React.Fragment>
+          ))
+        ) : (
+          <ThemedText style={styles.emptyRequestText}>No new friend requests.</ThemedText>
+        )}
+
+        {friendRequestsStatus === 'loaded' && outgoingRequests.length > 0 && (
+          <>
           <ThemedText type="subtitle" style={{ marginTop: 16 }}>Sent requests</ThemedText>
-          <FlatList
-            data={outgoingRequests}
-            keyExtractor={request => request.requestId.toString()}
-            renderItem={({ item }) => renderOutgoingRequest(item)}
-            style={{ maxHeight: 120 }}
-          />
-        </>
-      )}
+            {outgoingRequests.map(request => (
+              <React.Fragment key={request.requestId}>{renderOutgoingRequest(request)}</React.Fragment>
+            ))}
+          </>
+        )}
 
-      <ThemedText type="subtitle" style={{ marginTop: 20 }}>Your Friends</ThemedText>
-      {loadingFriends ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={theme.tint} />
-        </View>
-      ) : (
-        <>
-          <SyncStatus color={theme.icon} visible={syncingRequests > 0} />
-          <FlatList
-            data={friends}
-            keyExtractor={(item) => item.id}
-            renderItem={renderFriend}
-            ListEmptyComponent={<ThemedText>No friends yet. Search and add some!</ThemedText>}
-            contentContainerStyle={{ flexGrow: 1 }}
-            refreshControl={
-              <RefreshControl
-                refreshing={false}
-                onRefresh={() => loadFriends(false)}
-                tintColor={theme.tint}
-                colors={[theme.tint]}
-              />
-            }
-            scrollEnabled={true}
-          />
-        </>
-      )}
+        <ThemedText type="subtitle" style={{ marginTop: 20 }}>Your Friends</ThemedText>
+        {loadingFriends ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={theme.tint} />
+          </View>
+        ) : (
+          <>
+            <SyncStatus color={theme.icon} visible={syncingRequests > 0} />
+            {friends.length > 0
+              ? friends.map(item => (
+                <React.Fragment key={item.id}>{renderFriend({ item })}</React.Fragment>
+              ))
+              : <ThemedText>No friends yet. Search and add some!</ThemedText>}
+          </>
+        )}
+      </ScrollView>
 
       <ConfirmationModal
         visible={removeConfirm.visible}
