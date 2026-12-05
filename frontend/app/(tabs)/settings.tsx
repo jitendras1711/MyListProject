@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { StyleSheet, View, TouchableOpacity, Switch, ScrollView, Linking, Alert, Platform, Image, Text, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, Switch, ScrollView, Linking, Platform, Image, Text, ActivityIndicator } from 'react-native';
 import { useNavigation, useRouter } from 'expo-router';
 import { useThemeContext } from '@/hooks/theme-context';
 import { Colors, Fonts } from '@/constants/theme';
@@ -10,6 +10,8 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as AuthSession from 'expo-auth-session';
 import { apiRequest } from '@/utils/api';
 import { clearCurrentUserListCache } from '@/utils/list-cache';
+import ConfirmationModal from '@/components/ui/confirmation-modal';
+import { showToast } from '@/utils/notifications';
 
 interface UserInfo {
   name?: string;
@@ -22,6 +24,13 @@ export default function SettingsScreen() {
   const navigation = useNavigation();
   const [userInfo, setUserInfo] = useState<UserInfo>({});
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    message: string;
+    confirmText: string;
+    destructive?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
 
   const decodeToken = (token: string) => {
     try {
@@ -75,58 +84,62 @@ export default function SettingsScreen() {
     });
   }, [navigation, themeColors]);
 
-  const handleLogout = async () => {
-    Alert.alert('Logout', 'Are you sure you want to logout?', [
-      { text: 'Cancel', onPress: () => {} },
-      {
-        text: 'Logout',
-        onPress: async () => {
-          try {
-            const token = await getToken('userToken');
-            if (token) {
-              if (Platform.OS === 'web') {
-                await AuthSession.revokeAsync({ token }, { revocationEndpoint: 'https://oauth2.googleapis.com/revoke' });
-              } else {
-                await GoogleSignin.signOut();
-              }
-            }
-            await clearCurrentUserListCache();
-            await removeToken('userToken');
-            router.replace('/login');
-          } catch {
-            router.replace('/login');
-          }
-        },
-        style: 'destructive',
+  const performLogout = async () => {
+    try {
+      const token = await getToken('userToken');
+      if (token) {
+        if (Platform.OS === 'web') {
+          await AuthSession.revokeAsync({ token }, { revocationEndpoint: 'https://oauth2.googleapis.com/revoke' });
+        } else {
+          await GoogleSignin.signOut();
+        }
+      }
+      await clearCurrentUserListCache();
+      await removeToken('userToken');
+      router.replace('/login');
+    } catch {
+      router.replace('/login');
+    }
+  };
+
+  const handleLogout = () => {
+    setConfirmation({
+      title: 'Logout',
+      message: 'Are you sure you want to logout?',
+      confirmText: 'Logout',
+      destructive: true,
+      onConfirm: () => {
+        setConfirmation(null);
+        void performLogout();
       },
-    ]);
+    });
+  };
+
+  const performDeleteAccount = async () => {
+    setIsDeleting(true);
+    try {
+      await apiRequest('/users/me', { method: 'DELETE' });
+      await clearCurrentUserListCache();
+      await removeToken('userToken');
+      router.replace('/login');
+    } catch (error) {
+      console.error('Failed to delete account:', error);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete Account',
-      'This will permanently delete your account and all your tasks. This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Delete Everything', 
-          style: 'destructive',
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              await apiRequest('/users/me', { method: 'DELETE' });
-              await clearCurrentUserListCache();
-              await removeToken('userToken');
-              router.replace('/login');
-            } catch {
-              Alert.alert('Error', 'Failed to delete account. Please try again.');
-            } finally {
-              setIsDeleting(false);
-            }
-          }
-        }
-      ]
-    );
+    setConfirmation({
+      title: 'Delete Account',
+      message: 'This will permanently delete your account and all your tasks. This action cannot be undone.',
+      confirmText: 'Delete Everything',
+      destructive: true,
+      onConfirm: () => {
+        setConfirmation(null);
+        void performDeleteAccount();
+      },
+    });
   };
 
   const handleThemeToggle = (value: boolean) => {
@@ -135,7 +148,7 @@ export default function SettingsScreen() {
 
   const openUrl = (url: string) => {
     Linking.openURL(url).catch(() => {
-      Alert.alert('Error', 'Could not open URL');
+      showToast('Could not open URL.');
     });
   };
 
@@ -145,6 +158,7 @@ export default function SettingsScreen() {
   const surfaceBorder = themeColors.border;
 
   return (
+    <>
     <ScrollView style={{ backgroundColor: themeColors.background }}>
       <View style={styles.container}>
         {/* User Card */}
@@ -236,6 +250,16 @@ export default function SettingsScreen() {
         </View>
       </View>
     </ScrollView>
+    <ConfirmationModal
+      visible={!!confirmation}
+      title={confirmation?.title ?? ''}
+      message={confirmation?.message ?? ''}
+      confirmText={confirmation?.confirmText ?? 'Confirm'}
+      destructive={confirmation?.destructive}
+      onConfirm={confirmation?.onConfirm ?? (() => setConfirmation(null))}
+      onCancel={() => setConfirmation(null)}
+    />
+    </>
   );
 }
 

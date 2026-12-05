@@ -2,13 +2,13 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { Stack, usePathname, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { Platform, View } from 'react-native';
 import 'react-native-reanimated';
 import { getToken, removeToken } from '../utils/storage';
-import { useThemeContext } from '@/hooks/theme-context';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { ThemeProvider as AppThemeProvider } from '@/hooks/theme-context';
-import { Platform } from 'react-native';
+import { ThemeProvider as AppThemeProvider, useThemeContext } from '@/hooks/theme-context';
 import { isDemoToken, isTokenExpired, refreshAuthToken } from '@/utils/auth';
+import Toast from '@/components/ui/toast';
+import { subscribeToToasts } from '@/utils/notifications';
 
 
 
@@ -30,6 +30,11 @@ function InnerRootLayout() {
   const rootNavigationState = useRootNavigationState();
   const router = useRouter();
   const [isReady, setIsReady] = useState(false);
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+
+  useEffect(() => subscribeToToasts(message => {
+    setToast(current => ({ id: (current?.id ?? 0) + 1, message }));
+  }), []);
 
   useEffect(() => {
     const browserPathname = Platform.OS === 'web' && typeof window !== 'undefined'
@@ -78,7 +83,7 @@ function InnerRootLayout() {
     };
 
     checkLogin();
-  }, [rootNavigationState?.key, pathname, segments]);
+  }, [rootNavigationState?.key, pathname, segments, router]);
 
   // Don't render anything until we know the auth state
   if (!isReady) return null;
@@ -90,18 +95,26 @@ function InnerRootLayout() {
 
   return (
     <ThemeProvider value={contextTheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        {/* We add the login screen to the stack */}
-        <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="privacy-policy" options={{ title: 'Privacy Policy' }} />
-        <Stack.Screen name="terms" options={{ title: 'Terms and Conditions' }} />
-        <Stack.Screen name="delete-account" options={{ title: 'Delete Account' }} />
-        <Stack.Screen name="calendar-notes-privacy-policy" options={{ title: 'CalandarNotes Privacy Policy' }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="task/[id]" options={{ title: 'Sub-tasks' }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
-      </Stack>
-      <StatusBar style="auto" />
+      <View style={{ flex: 1 }}>
+        <Stack>
+          {/* We add the login screen to the stack */}
+          <Stack.Screen name="login" options={{ headerShown: false }} />
+          <Stack.Screen name="privacy-policy" options={{ title: 'Privacy Policy' }} />
+          <Stack.Screen name="terms" options={{ title: 'Terms and Conditions' }} />
+          <Stack.Screen name="delete-account" options={{ title: 'Delete Account' }} />
+          <Stack.Screen name="calendar-notes-privacy-policy" options={{ title: 'CalandarNotes Privacy Policy' }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="task/[id]" options={{ title: 'Sub-tasks' }} />
+          <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+        </Stack>
+        <Toast
+          key={toast?.id}
+          message={toast?.message ?? ''}
+          visible={!!toast}
+          onHide={() => setToast(null)}
+        />
+        <StatusBar style="auto" />
+      </View>
     </ThemeProvider>
   );
 }

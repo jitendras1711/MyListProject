@@ -6,7 +6,6 @@ import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
   Platform,
@@ -19,6 +18,7 @@ import {
 import { Colors } from '@/constants/theme';
 import { saveToken } from '../utils/storage'; // Adjusted path
 import { useThemeContext } from '@/hooks/theme-context';
+import { showToast } from '@/utils/notifications';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -52,7 +52,7 @@ export default function LoginScreen() {
           router.replace('/(tabs)');
         } else {
           console.error("ID Token missing. Ensure 'responseType: id_token' is in useAuthRequest.");
-          Alert.alert('Sign in failed', 'Google did not return a valid sign-in token. Please try again.');
+          showToast('Google did not return a valid sign-in token. Please try again.');
           setIsLoading(false);
         }
         return;
@@ -74,12 +74,12 @@ export default function LoginScreen() {
         await saveToken('userToken', token);
         router.replace('/(tabs)');
       } else {
-        Alert.alert('Sign in failed', 'Google did not return a valid sign-in token. Please try again.');
+        showToast('Google did not return a valid sign-in token. Please try again.');
         setIsLoading(false);
       }
     } catch (error) {
       console.error("Native Login Error:", error);
-      Alert.alert('Sign in failed', 'Unable to sign in with Google. Please try again.');
+      showToast('Unable to sign in with Google. Please try again.');
       setIsLoading(false);
     }
   };
@@ -87,7 +87,7 @@ export default function LoginScreen() {
   const openLegalPage = (page: string) => {
     const url = `https://www.atomize.online/${page}`;
     Linking.openURL(url).catch(() => {
-      Alert.alert('Unable to open link', 'Please try again in a moment.');
+      showToast('Unable to open link. Please try again in a moment.');
     });
   };
 
@@ -96,7 +96,7 @@ export default function LoginScreen() {
 
     if (Platform.OS === 'web') {
       if (!request) {
-        Alert.alert('Please wait', 'Google sign-in is still loading. Try again in a moment.');
+        showToast('Google sign-in is still loading. Try again in a moment.');
         return;
       }
 
@@ -121,7 +121,7 @@ export default function LoginScreen() {
       router.replace('/(tabs)');
     } catch (error) {
       console.error('Demo access error:', error);
-      Alert.alert('Demo access failed', 'Unable to enter demo mode. Please try again.');
+      showToast('Unable to enter demo mode. Please try again.');
       setIsLoading(false);
     }
   };

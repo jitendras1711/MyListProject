@@ -1,6 +1,5 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Colors } from '@/constants/theme';
 import { useThemeContext } from '@/hooks/theme-context';
 
@@ -11,6 +10,7 @@ interface ConfirmationModalProps {
   confirmText?: string;
   cancelText?: string;
   showCancel?: boolean;
+  destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -22,6 +22,7 @@ export default function ConfirmationModal({
   confirmText = 'Yes',
   cancelText = 'Cancel',
   showCancel = true,
+  destructive = false,
   onConfirm,
   onCancel,
 }: ConfirmationModalProps) {
@@ -40,7 +41,15 @@ export default function ConfirmationModal({
                 <Text style={[styles.buttonText, styles.cancelText, { color: theme.text }]}>{cancelText}</Text>
               </Pressable>
             ) : null}
-            <Pressable style={[styles.button, styles.confirmButton, !showCancel ? styles.singleButton : null]} onPress={onConfirm}>
+            <Pressable
+              style={[
+                styles.button,
+                styles.confirmButton,
+                destructive ? styles.destructiveButton : null,
+                !showCancel ? styles.singleButton : null,
+              ]}
+              onPress={onConfirm}
+            >
               <Text style={[styles.buttonText, styles.confirmText]}>{confirmText}</Text>
             </Pressable>
           </View>
@@ -102,6 +111,9 @@ const styles = StyleSheet.create({
   },
   confirmButton: {
     backgroundColor: '#4361EE',
+  },
+  destructiveButton: {
+    backgroundColor: '#DC3545',
   },
   buttonText: {
     fontSize: 15,

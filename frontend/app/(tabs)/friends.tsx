@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
-import { ActivityIndicator, View, Text, TextInput, ScrollView, TouchableOpacity, Alert, Image, RefreshControl, StyleSheet } from 'react-native';
+import { ActivityIndicator, View, Text, TextInput, ScrollView, TouchableOpacity, Image, RefreshControl, StyleSheet } from 'react-native';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import ConfirmationModal from '@/components/ui/confirmation-modal';
@@ -9,6 +9,7 @@ import { useNavigation } from 'expo-router';
 import { Colors } from '@/constants/theme';
 import { useThemeContext } from '@/hooks/theme-context';
 import { readCachedList, writeCachedList } from '@/utils/list-cache';
+import { showToast } from '@/utils/notifications';
 
 interface User {
   id: string;
@@ -139,7 +140,7 @@ export default function FriendsScreen() {
     try {
       await api.post('/friends/requests', { friendEmail });
       await loadFriends(false);
-      Alert.alert('Request sent', `A friend request was sent to ${friendEmail}.`);
+      showToast(`Friend request sent to ${friendEmail}.`);
     } catch (error) {
       console.error('Failed to send friend request:', error);
       await loadFriends(false);
@@ -174,10 +175,9 @@ export default function FriendsScreen() {
     try {
       await api.delete(`/friends/${encodeURIComponent(friendEmail)}`);
       void loadFriends(false);
-      Alert.alert('Success', 'Friend removed!');
+      showToast('Friend removed.');
     } catch (error) {
       console.error('Failed to remove friend:', error);
-      Alert.alert('Error', 'Failed to remove friend');
     }
   };
 

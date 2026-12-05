@@ -1,7 +1,8 @@
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { router } from 'expo-router';
 import { getToken, removeToken } from './storage';
 import { refreshAuthToken } from './auth';
+import { showToast } from './notifications';
 
 type ApiRequestOptions = RequestInit & {
   suppressErrorAlert?: boolean;
@@ -285,7 +286,7 @@ export const apiRequest = async (endpoint: string, options: ApiRequestOptions = 
     }
 
     if (!suppressErrorAlert) {
-      Alert.alert('Connection problem', 'Please check your internet connection and try again.');
+      showToast('Please check your internet connection and try again.');
     }
 
     const err = new Error('Connection problem. Please try again.') as any;
@@ -324,7 +325,7 @@ export const apiRequest = async (endpoint: string, options: ApiRequestOptions = 
 
     const msg = 'Something went wrong. Please try again.';
     if (!suppressErrorAlert) {
-      Alert.alert('Request failed', msg);
+      showToast(msg);
     }
 
     const err = new Error(msg) as any;
